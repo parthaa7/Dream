@@ -3,13 +3,26 @@ from config import ASSISTANT_NAME, WAKE_WORD, LISTEN_SECONDS
 from core.audio_io import AudioIO
 from core.voice_auth import VoiceAuthenticator
 from core.router import CommandRouter
+from modules.gesture_control import GestureController
+
+WAKE_ALIASES = (WAKE_WORD, "orix", "aurex", "oricks", "aurics", "orex", "audience")
+
+
+def extract_command(transcript: str) -> str | None:
+    lower = transcript.lower()
+    for alias in WAKE_ALIASES:
+        idx = lower.find(alias)
+        if idx != -1:
+            return transcript[idx + len(alias):].strip(" ,.!?")
+    return None
 
 
 def main():
     text_mode = "--text" in sys.argv
     audio = AudioIO(load_stt=not text_mode)
     auth = VoiceAuthenticator()
-    router = CommandRouter(audio=audio)
+    gestures = GestureController()
+    router = CommandRouter(audio=audio, gestures=gestures)
 
     audio.speak(f"{ASSISTANT_NAME} is online and ready.")
 
@@ -29,13 +42,12 @@ def main():
             transcript = audio.transcribe(clip)
             if not transcript:
                 continue
-            print(f"[Heard]: {transcript}")
-            lower = transcript.lower()
+            print(f"\n[Heard]: {transcript}")
 
             if not router.safety.has_pending():
-                if WAKE_WORD not in lower:
+                command = extract_command(transcript)
+                if command is None:
                     continue
-                command = transcript[lower.find(WAKE_WORD) + len(WAKE_WORD):].strip(" ,.!?")
                 if not command:
                     audio.speak("Yes? I am listening.")
                     continue
@@ -52,6 +64,8 @@ def main():
                 audio.speak(reply)
     except KeyboardInterrupt:
         pass
+    finally:
+        gestures.stop()
     print(f"\n[{ASSISTANT_NAME}]: Shutting down.")
 
 

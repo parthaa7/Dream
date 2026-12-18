@@ -87,7 +87,7 @@ class AudioIO:
         self.tts_engine.say(text)
         self.tts_engine.runAndWait()
 
-    def record_audio(self, duration: float = 5.0) -> np.ndarray:
+    def record_audio(self, duration: float = 4.5) -> np.ndarray:
         recording = sd.rec(int(duration * SAMPLE_RATE), samplerate=SAMPLE_RATE, channels=1, dtype="float32")
         sd.wait()
         return recording.flatten()
@@ -96,7 +96,20 @@ class AudioIO:
         if not self.stt_enabled:
             return ""
         self._ensure_stt_loaded()
-        if float(np.max(np.abs(audio))) < 0.015:
+        # Ignore quiet background fan/room noise using RMS loudness
+        rms = float(np.sqrt(np.mean(audio ** 2)))
+        if rms < 0.012:
             return ""
-        segments, _ = self.stt_model.transcribe(audio, beam_size=3, vad_filter=True)
-        return " ".join(seg.text.strip() for seg in segments).strip()
+        segments, _ = self.stt_model.transcribe(
+            audio,
+            language="en",
+            beam_size=5,
+            vad_filter=True,
+            condition_on_previous_text=False,
+            no_speech_threshold=0.7,
+            initial_prompt="Aurix, enable gestures, disable gestures, set volume, set brightness, take screenshot.",
+        )
+        text = " ".join(seg.text.strip() for seg in segments).strip()
+        if text.lower().strip(".!? ") in {"thank you", "thanks", "okay", "bye", "you", "okay. thanks. thank you"}:
+            return ""
+        return text

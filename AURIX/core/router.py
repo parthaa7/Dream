@@ -5,14 +5,18 @@ from core.brain import LocalBrain
 from core.safety_gate import SafetyGate
 from modules import os_control
 from modules.file_ops import FileOps
+from modules.app_automation import AppAutomation
+from modules.gesture_control import GestureController
 
 
 class CommandRouter:
-    def __init__(self, audio: AudioIO):
+    def __init__(self, audio: AudioIO, gestures: GestureController):
         self.audio = audio
+        self.gestures = gestures
         self.brain = LocalBrain()
         self.safety = SafetyGate()
         self.files = FileOps()
+        self.apps = AppAutomation()
 
     def execute(self, raw_text: str) -> str:
         text = raw_text.strip()
@@ -20,13 +24,11 @@ class CommandRouter:
             return ""
         lower = text.lower()
 
-        # 1. Pending safety confirmation always takes priority
         if self.safety.has_pending():
             reply = self.safety.handle_reply(lower)
             if reply is not None:
                 return reply
 
-        # 2. Collect all independent tasks from the input
         tasks = []
 
         # --- STT / TTS Toggles ---
@@ -40,7 +42,13 @@ class CommandRouter:
         elif any(p in lower for p in ["turn on stt", "enable stt", "start listening"]):
             tasks.append(lambda: self.audio.set_stt(True))
 
-        # --- Volume ---
+        # --- Hand Gestures ---
+        if any(p in lower for p in ["enable gesture", "start gesture", "turn on gesture"]):
+            tasks.append(self.gestures.start)
+        elif any(p in lower for p in ["disable gesture", "stop gesture", "turn off gesture"]):
+            tasks.append(self.gestures.stop)
+
+        # --- Volume & Brightness ---
         m = re.search(r"volume\s*(?:to|at|=)?\s*(\d+)", lower)
         if m:
             val = int(m.group(1))
@@ -50,7 +58,6 @@ class CommandRouter:
         elif "decrease volume" in lower or "volume down" in lower:
             tasks.append(lambda: os_control.change_volume(-15))
 
-        # --- Brightness ---
         m = re.search(r"brightness\s*(?:to|at|=)?\s*(\d+)", lower)
         if m:
             val = int(m.group(1))
@@ -77,15 +84,54 @@ class CommandRouter:
         elif "bluetooth" in lower and ("connect" in lower or "change" in lower or "settings" in lower):
             tasks.append(os_control.open_bluetooth_settings)
 
-        # --- File Operations (split by clause so multiple file commands work too) ---
+        # --- Screenshots & Scroll ---
+        if "screenshot" in lower and "share" not in lower:
+            tasks.append(self.apps.take_screenshot)
+        if "share" in lower and ("screenshot" in lower or "it" in lower):
+            m = re.search(r"share(?: the)?(?: screenshot| it)? (?:with|to) ([^,]+?)(?:\s+(?:and|then)\s+|$)", lower)
+            recipient = m.group(1).strip().rstrip(".") if m else None
+            tasks.append(lambda r=recipient: self.apps.share_last_screenshot(r))
+
+        if "scroll up" in lower:
+            tasks.append(lambda: self.apps.scroll("up"))
+        elif "scroll down" in lower:
+            tasks.append(lambda: self.apps.scroll("down"))
+
+        # --- Clause-based Apps, Chats & File Operations ---
         clauses = [c.strip() for c in re.split(r",|\s+(?:and|then)\s+", text, flags=re.IGNORECASE) if c.strip()]
         for clause in clauses:
             cl = clause.lower()
-            m = re.search(r"open (?:folder |file )?(.+)", cl)
+
+            m = re.search(r"open (?:the )?chat (?:of|with) (.+)", cl)
+            if m:
+                contact = clause[m.start(1):m.end(1)].strip().rstrip(".")
+                tasks.append(lambda c=contact: self.apps.open_chat(c))
+                continue
+
+            m = re.search(r"(?:write|send|type) (?:a )?(?:message|msg) (.+)", cl)
+            if m:
+                msg = clause[m.start(1):m.end(1)].strip()
+                send_now = "send" in cl
+                tasks.append(lambda m_txt=msg, s=send_now: self.apps.write_message(m_txt, send=s))
+                continue
+
+            m = re.search(r"open (?:folder|file) (.+)", cl)
             if m:
                 target = clause[m.start(1):m.end(1)].strip().rstrip(".")
                 tasks.append(lambda t=target: self.files.open_item(t))
                 continue
+
+            m = re.search(r"open (.+)", cl)
+            if m:
+                target = clause[m.start(1):m.end(1)].strip().rstrip(".")
+                if self.apps.is_known_app(target):
+                    tasks.append(lambda t=target: self.apps.open_app(t))
+                elif self.files.resolve_path(target).exists():
+                    tasks.append(lambda t=target: self.files.open_item(t))
+                else:
+                    tasks.append(lambda t=target: self.apps.open_app(t))
+                continue
+
             if cl.endswith(("folder", "drive", "directory")):
                 target = clause.strip().rstrip(".")
                 tasks.append(lambda t=target: self.files.open_item(t))
@@ -137,7 +183,6 @@ class CommandRouter:
         elif "restart" in lower or "reboot" in lower:
             tasks.append(lambda: self.safety.request_confirmation("restart the PC", os_control.restart_pc))
 
-        # 3. Execute all matched tasks concurrently
         if tasks:
             if len(tasks) == 1:
                 return tasks[0]()
@@ -146,10 +191,8 @@ class CommandRouter:
                 results = [f.result() for f in futures]
             return " ".join(r for r in results if r)
 
-        # 4. Fallback to Local Offline AI Brain (Ollama qwen3.5:4b)
         return self.brain.ask(text)
 
     def _copy_and_paste(self, src: str, dst: str) -> str:
         res = self.files.copy_item(src)
         return self.files.paste_item(dst) if "Copied" in res else res
-
