@@ -7,8 +7,9 @@ DATA_DIR = BASE_DIR / "data"
 VOICEPRINT_PATH = DATA_DIR / "voiceprints" / "owner_voiceprint.npy"
 SCREENSHOT_DIR = DATA_DIR / "screenshots"
 
-# Wake word & Voice Security
-ASSISTANT_NAME = "AURIX"`nWAKE_WORD = "aurix"
+# Assistant Identity & Voice Security
+ASSISTANT_NAME = "AURIX"
+WAKE_WORD = "aurix"
 REQUIRE_VOICE_AUTH = True
 VOICE_SIMILARITY_THRESHOLD = 0.78
 SAMPLE_RATE = 16000

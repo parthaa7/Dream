@@ -1,4 +1,6 @@
+import json
 import os
+import sys
 import tempfile
 import wave
 import subprocess
@@ -7,10 +9,10 @@ import sounddevice as sd
 import pyttsx3
 from faster_whisper import WhisperModel
 from config import (
+    DATA_DIR,
     SAMPLE_RATE,
     WHISPER_MODEL_SIZE,
     WHISPER_DEVICE,
-    PIPER_VOICE_MODEL,
     STT_ENABLED_DEFAULT,
     TTS_ENABLED_DEFAULT,
 )
@@ -22,10 +24,24 @@ class AudioIO:
         self.tts_enabled = TTS_ENABLED_DEFAULT
         self.tts_engine = pyttsx3.init()
         self.tts_engine.setProperty("rate", 175)
-        self.use_piper = os.path.exists(PIPER_VOICE_MODEL)
+        self.piper_model_path = self._load_selected_voice()
         self.stt_model = None
         if load_stt:
             self._ensure_stt_loaded()
+
+    @staticmethod
+    def _load_selected_voice() -> str | None:
+        cfg = DATA_DIR / "voice_config.json"
+        if cfg.exists():
+            try:
+                vid = json.loads(cfg.read_text(encoding="utf-8")).get("voice_id")
+                if vid and vid != "windows_default":
+                    candidate = DATA_DIR / "voices" / f"{vid}.onnx"
+                    if candidate.exists():
+                        return str(candidate)
+            except Exception:
+                pass
+        return None
 
     def _ensure_stt_loaded(self):
         if self.stt_model is None:
@@ -48,12 +64,12 @@ class AudioIO:
         print(f"[AURIX]: {text}")
         if not self.tts_enabled:
             return
-        if self.use_piper:
+        if self.piper_model_path and os.path.exists(self.piper_model_path):
             try:
                 with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
                     wav_path = tmp.name
                 subprocess.run(
-                    ["python", "-m", "piper", "-m", PIPER_VOICE_MODEL, "-f", wav_path],
+                    [sys.executable, "-m", "piper", "-m", self.piper_model_path, "-f", wav_path],
                     input=text.encode("utf-8"),
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,

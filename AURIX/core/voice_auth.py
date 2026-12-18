@@ -22,7 +22,7 @@ class VoiceAuthenticator:
             self.owner_embedding = np.load(VOICEPRINT_PATH)
             print("[VoiceAuth] Owner voiceprint loaded.")
         else:
-            print("[VoiceAuth] No voiceprint yet. Run 'python enroll_voice.py' to lock Jarvis to your voice.")
+            print("[VoiceAuth] No voiceprint yet. Run 'python enroll_voice.py' to lock AURIX to your voice.")
 
     def verify(self, audio: np.ndarray) -> tuple[bool, float]:
         if not REQUIRE_VOICE_AUTH or self.owner_embedding is None:

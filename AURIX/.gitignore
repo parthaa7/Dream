@@ -5,3 +5,6 @@ data/voiceprints/*.npy
 data/screenshots/*.png
 data/*.onnx
 data/*.onnx.json
+
+data/voices/*.onnx
+data/voices/*.onnx.json
