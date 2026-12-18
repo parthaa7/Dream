@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+data/voiceprints/*.npy
+data/screenshots/*.png
+data/*.onnx
+data/*.onnx.json
