@@ -8,7 +8,7 @@ VOICEPRINT_PATH = DATA_DIR / "voiceprints" / "owner_voiceprint.npy"
 SCREENSHOT_DIR = DATA_DIR / "screenshots"
 
 # Wake word & Voice Security
-WAKE_WORD = "jarvis"
+ASSISTANT_NAME = "AURIX"`nWAKE_WORD = "aurix"
 REQUIRE_VOICE_AUTH = True
 VOICE_SIMILARITY_THRESHOLD = 0.78
 SAMPLE_RATE = 16000
@@ -33,7 +33,7 @@ CONFIRMATION_TIMEOUT_SEC = 15
 # Remote Control Server
 REMOTE_HOST = "0.0.0.0"
 REMOTE_PORT = 8765
-REMOTE_PIN = os.getenv("JARVIS_PIN", "1234")
+REMOTE_PIN = os.getenv("AURIX_PIN", "1234")
 
 # Common Windows Directories
 USER_HOME = Path.home()

@@ -45,7 +45,7 @@ class AudioIO:
         return "Speech to text disabled. Switched to silent/text mode."
 
     def speak(self, text: str):
-        print(f"[JARVIS]: {text}")
+        print(f"[AURIX]: {text}")
         if not self.tts_enabled:
             return
         if self.use_piper:

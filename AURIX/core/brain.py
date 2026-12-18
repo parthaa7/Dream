@@ -3,11 +3,9 @@ from config import OLLAMA_CHAT_URL, OLLAMA_MODEL
 
 
 class LocalBrain:
-    """Offline conversational brain powered by local Ollama (qwen3.5:4b)."""
-
     def __init__(self):
         self.system_prompt = (
-            "You are J.A.R.V.I.S., a concise, helpful personal Windows assistant. "
+            "You are AURIX, a concise, helpful personal Windows assistant. "
             "Answer in 1 to 2 short, clear sentences suitable for voice output."
         )
 
@@ -21,12 +19,14 @@ class LocalBrain:
                         {"role": "system", "content": self.system_prompt},
                         {"role": "user", "content": prompt},
                     ],
+                    "think": False,
                     "stream": False,
+                    "options": {"num_predict": 60},
                 },
-                timeout=30,
+                timeout=90,
             )
             if resp.status_code == 200:
                 return resp.json().get("message", {}).get("content", "").strip()
-            return f"Ollama returned status {resp.status_code}."
-        except Exception:
-            return "Local AI brain is offline. Make sure Ollama is running."
+            return f"Ollama returned status {resp.status_code}: {resp.text}"
+        except Exception as e:
+            return f"Local AI brain error: {e}"
